@@ -1,0 +1,35 @@
+task
+
+FAULTS : 
+
+1). We have to check while adding a project or file if it is already exists or not if it doesnot exists then we can add it else we have to show some msg like project with specified name already exists or file is already exist in the project like that 
+	-- this tool now accepting any file or project even it is already present in the tool. we need rectify it.
+	
+2). In the home page we are searching for a signal name right but now we have to create a dropdown of columns in the xl so that the user can select the parameter based on the users choice.
+    -- as of now we are only searching in the network signal name column only but the column also we are giving an option for user to choose which column they want and also only need one search bar to search whatever the user want and I need to search in all projects and in all mapping sheets and gave output to him as now how we are generating like that only.
+	 
+3). The columns should be not all it has to be only from network signal name to OFFset for choosing 
+
+---> applied modifications for file duplications cheking and also updated an option for the editing the names of files and NCR-versions and projects
+
+4). 150 - 158 signal lookup column
+5). 208 - 260 signal search and column choosing
+6). 192 --> eventlistener for files adding and NCQVersion
+
+field-label  -  history-file-${index}  -  
+
+
+in this it has to ask the user to enter the NQR-Version of it and we have add inthe output and in all display sheets we have to add one column for that NQRVersion of that signal also like cluster namebut here the user only needs to enter the NQRVersion of the mapping sheet while entering uploading the files only 
+
+
+-- I need Some PCM and Mapping sheets for the tool building. These are very crucial for me so please make sure that I get it by 24/12/2026
+
+-- PCM and Mapping sheets also from various departments and various projects 
+
+-- I also need network signal mapping sheets and also let me know that I have to build a separate one for netwrk signals and for normal signals or else I have to make only one that can compare both type of signals.
+
+-- If anyone had worked with the tool i have build so far can you plz let me know what type of modifications that I have to do for this one. 
+
+-- I will be available from Jan 8th 2027. If you have any modifications let me know through whatsapp then i will update and share those things for u and check the changes and update me ASAP.
+
+-- 
