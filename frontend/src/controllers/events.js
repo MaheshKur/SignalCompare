@@ -332,7 +332,7 @@ document.addEventListener('submit', (event) => {
       state.nameDialog = null;
       render();
       notify(`Saved ${name} to comparison history.`);
-    }).catch(() => notify('The comparison could not be saved to local history.'));
+    }).catch(() => notify('The comparison could not be saved to shared history.'));
     return;
   }
   state.nameDialog = null;

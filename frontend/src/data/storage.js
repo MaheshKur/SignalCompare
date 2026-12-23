@@ -1,3 +1,5 @@
+import { getAccessToken, initializeAuthentication } from './auth.js';
+
 const API_BASE = '/api/v1';
 const LEGACY_DB_NAME = 'signal-atlas-db';
 const LEGACY_DB_VERSION = 2;
@@ -33,10 +35,12 @@ async function getLegacyRecords(storeName) {
 }
 
 async function request(path, options = {}) {
+  const accessToken = await getAccessToken();
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...options.headers,
     },
   });
@@ -59,6 +63,8 @@ async function requestJson(path, options) {
 }
 
 export async function initializeBackendStorage() {
+  const auth = await initializeAuthentication();
+  if (auth.enabled) return;
   const migrationKey = 'pcm-backend-migration-v1';
   if (localStorage.getItem(migrationKey) === 'complete') return;
   const [projects, files, history] = await Promise.all([

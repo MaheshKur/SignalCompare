@@ -83,7 +83,7 @@ function renderSidebar() {
     </nav>
     <div class="sidebar-section-heading"><span>PROJECTS</span><button class="icon-button tiny" title="Create project" aria-label="Create project" data-action="new-project">${icon('plus', 15)}</button></div>
     <div class="project-nav-list">${state.projects.map((project) => `<button class="project-nav-item ${state.activeProjectId === project.id && state.page === 'projects' ? 'selected' : ''}" data-action="select-project" data-id="${escapeHtml(project.id)}"><span class="project-dot"></span><span class="project-nav-name">${escapeHtml(project.name)}</span><span class="project-nav-count">${projectFiles(project.id).length}</span></button>`).join('') || '<p class="sidebar-empty">Projects you create will appear here.</p>'}</div>
-    <div class="sidebar-bottom"><div class="storage-indicator"><span class="storage-light"></span> Saved on this computer</div><button class="help-link" data-action="about">${icon('circle-help', 15)} About comparison</button></div>
+    <div class="sidebar-bottom"><div class="storage-indicator"><span class="storage-light"></span> Shared workspace</div><button class="help-link" data-action="about">${icon('circle-help', 15)} About comparison</button></div>
   </aside>`;
 }
 
@@ -111,7 +111,7 @@ function renderEditDialog() {
 
 function renderNameDialog() {
   const isSave = state.nameDialog?.kind === 'save';
-  return `<div class="modal-backdrop" data-action="dismiss-name-dialog"><form class="project-modal name-modal" id="name-form"><button type="button" class="modal-close icon-button" aria-label="Close" data-action="close-name-dialog">${icon('x', 17)}</button><span class="modal-icon">${icon(isSave ? 'bookmark-plus' : 'file-down', 21)}</span><p class="eyebrow">${isSave ? 'COMPARISON HISTORY' : 'EXCEL EXPORT'}</p><h2>${isSave ? 'Save comparison' : 'Name your export'}</h2><p class="modal-copy">${isSave ? 'Save this result snapshot in your local comparison history.' : 'Choose the filename for your exported workbook.'}</p><label class="field-label" for="artifact-name">${isSave ? 'Comparison name' : 'Workbook filename'}</label><input id="artifact-name" name="artifactName" autofocus maxlength="100" value="${escapeHtml(state.nameDialog.suggestedName)}" required><div class="modal-actions"><button type="button" class="button button-secondary" data-action="close-name-dialog">Cancel</button><button type="submit" class="button button-primary">${icon(isSave ? 'bookmark-check' : 'download', 15)} ${isSave ? 'Save comparison' : 'Export workbook'}</button></div></form></div>`;
+  return `<div class="modal-backdrop" data-action="dismiss-name-dialog"><form class="project-modal name-modal" id="name-form"><button type="button" class="modal-close icon-button" aria-label="Close" data-action="close-name-dialog">${icon('x', 17)}</button><span class="modal-icon">${icon(isSave ? 'bookmark-plus' : 'file-down', 21)}</span><p class="eyebrow">${isSave ? 'COMPARISON HISTORY' : 'EXCEL EXPORT'}</p><h2>${isSave ? 'Save comparison' : 'Name your export'}</h2><p class="modal-copy">${isSave ? 'Save this result snapshot in the shared workspace.' : 'Choose the filename for your exported workbook.'}</p><label class="field-label" for="artifact-name">${isSave ? 'Comparison name' : 'Workbook filename'}</label><input id="artifact-name" name="artifactName" autofocus maxlength="100" value="${escapeHtml(state.nameDialog.suggestedName)}" required><div class="modal-actions"><button type="button" class="button button-secondary" data-action="close-name-dialog">Cancel</button><button type="submit" class="button button-primary">${icon(isSave ? 'bookmark-check' : 'download', 15)} ${isSave ? 'Save comparison' : 'Export workbook'}</button></div></form></div>`;
 }
 
 function renderUploadDialog() {
@@ -122,7 +122,7 @@ function render() {
   const root = document.getElementById('root');
   const pageTitle = state.page === 'home' ? 'Home' : state.page === 'projects' ? 'Projects' : state.page === 'history' ? 'History' : 'Compare workbooks';
   const pageContent = state.page === 'home' ? homePage.renderHomePage() : state.page === 'projects' ? projectsPage.renderProjectPage() : state.page === 'history' ? historyPage.renderHistoryPage() : comparePage.renderComparePage();
-  root.innerHTML = `<div class="app-shell">${renderSidebar()}<main class="main-area page-${state.page}"><header class="topbar"><div class="breadcrumbs"><span>Signal Compare</span>${icon('chevron-right', 14)}<strong>${pageTitle}</strong></div><div class="topbar-right"><span class="save-state"><span class="save-dot"></span> Local workspace</span><button class="avatar" title="Signal Compare local workspace">SC</button></div></header>${pageContent}</main>${state.dialog ? renderDialog() : ''}${state.nameDialog ? renderNameDialog() : ''}${state.editDialog ? renderEditDialog() : ''}${state.uploadDialog ? renderUploadDialog() : ''}${state.notice ? `<div class="toast" role="status"><span class="toast-mark">${icon('check', 14)}</span><span>${escapeHtml(state.notice)}</span><button class="icon-button tiny" aria-label="Dismiss" data-action="dismiss-notice">${icon('x', 14)}</button></div>` : ''}</div>`;
+  root.innerHTML = `<div class="app-shell">${renderSidebar()}<main class="main-area page-${state.page}"><header class="topbar"><div class="breadcrumbs"><span>Signal Compare</span>${icon('chevron-right', 14)}<strong>${pageTitle}</strong></div><div class="topbar-right"><span class="save-state"><span class="save-dot"></span> Shared workspace</span><button class="avatar" title="Signal Compare workspace">SC</button></div></header>${pageContent}</main>${state.dialog ? renderDialog() : ''}${state.nameDialog ? renderNameDialog() : ''}${state.editDialog ? renderEditDialog() : ''}${state.uploadDialog ? renderUploadDialog() : ''}${state.notice ? `<div class="toast" role="status"><span class="toast-mark">${icon('check', 14)}</span><span>${escapeHtml(state.notice)}</span><button class="icon-button tiny" aria-label="Dismiss" data-action="dismiss-notice">${icon('x', 14)}</button></div>` : ''}</div>`;
   addHistoryNcrColumns(root);
   if (window.lucide?.createIcons) window.lucide.createIcons({ attrs: { 'stroke-width': 1.8 } });
 }
@@ -182,7 +182,7 @@ async function load() {
     state.history = history.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     applyRoute();
   } catch (error) {
-    state.notice = `The signal backend could not be opened: ${error.message || 'Check that the local server is running.'}`;
+    state.notice = `The signal workspace could not be opened: ${error.message || 'Check that the application is available.'}`;
   }
   render();
 }

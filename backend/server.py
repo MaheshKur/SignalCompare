@@ -12,12 +12,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+import jwt
+
+from auth import auth_configuration, authorize_claims, required_role, verify_bearer_token
+
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
 DATABASE = Path(os.environ.get("PCM_DATABASE_PATH", Path(__file__).parent / "data" / "signals.db"))
 HOST = os.environ.get("PCM_HOST", "127.0.0.1")
-PORT = int(os.environ.get("PCM_PORT", "8000"))
+PORT = int(os.environ.get("PORT", os.environ.get("PCM_PORT", "8000")))
 MAX_REQUEST_BYTES = 100 * 1024 * 1024
 DEFAULT_PAGE_SIZE = 100
 MAX_PAGE_SIZE = 500
@@ -320,6 +324,22 @@ class PCMRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_auth_config(self):
+        try:
+            config = auth_configuration()
+        except RuntimeError as error:
+            self.send_json(503, {"error": str(error)})
+            return
+        self.send_json(
+            200,
+            {
+                "enabled": config["enabled"],
+                "tenantId": config["tenant_id"],
+                "spaClientId": config["spa_client_id"],
+                "apiScope": config["scope"],
+            },
+        )
+
     def send_bytes(self, status, body, content_type, filename=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -347,6 +367,9 @@ class PCMRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
+        if path == "/auth-config.json":
+            self.send_auth_config()
+            return
         if path.startswith("/api/v1/"):
             self.handle_api("GET", path, parse_qs(parsed.query))
             return
@@ -393,6 +416,29 @@ class PCMRequestHandler(BaseHTTPRequestHandler):
 
     def handle_api(self, method, path, query):
         try:
+            is_health_check = path == "/api/v1/health" and method == "GET"
+            if not is_health_check:
+                try:
+                    config = auth_configuration()
+                except RuntimeError as error:
+                    raise APIError(503, "Authentication is not configured.") from error
+                if config["enabled"]:
+                    try:
+                        claims = verify_bearer_token(
+                            self.headers.get("Authorization"), config
+                        )
+                    except jwt.PyJWKClientConnectionError as error:
+                        print("Authentication unavailable:", type(error).__name__)
+                        raise APIError(503, "Organization identity service is unavailable.") from error
+                    except (jwt.PyJWTError, ValueError) as error:
+                        print("Authentication rejected:", type(error).__name__)
+                        raise APIError(401, "A valid organization access token is required.") from error
+                    try:
+                        authorize_claims(claims, required_role(method, path))
+                    except PermissionError as error:
+                        raise APIError(403, str(error)) from error
+                elif config["production"]:
+                    raise APIError(503, "Authentication is not configured.")
             result = self.route_api(method, path, query)
             if isinstance(result, tuple) and len(result) == 3:
                 self.send_bytes(result[0], result[1], result[2])
@@ -417,13 +463,12 @@ class PCMRequestHandler(BaseHTTPRequestHandler):
 
     def route_api(self, method, path, query):
         if path == "/api/v1/health" and method == "GET":
-            with database_connection() as connection:
-                counts = {
-                    "projects": connection.execute("SELECT COUNT(*) FROM projects").fetchone()[0],
-                    "files": connection.execute("SELECT COUNT(*) FROM files").fetchone()[0],
-                    "signals": connection.execute("SELECT COUNT(*) FROM signal_records").fetchone()[0],
-                }
-            return {"status": "ok", "counts": counts}
+            try:
+                with database_connection() as connection:
+                    connection.execute("SELECT 1")
+                return {"status": "ok"}
+            except sqlite3.Error:
+                raise APIError(503, "Service is not ready.")
 
         if path == "/api/v1/projects":
             if method == "GET":
@@ -1143,6 +1188,7 @@ class PCMRequestHandler(BaseHTTPRequestHandler):
 
 
 def main():
+    auth_configuration()
     initialize_database()
     server = ThreadingHTTPServer((HOST, PORT), PCMRequestHandler)
     print("PCM signal backend listening at http://%s:%s/" % (HOST, PORT))
