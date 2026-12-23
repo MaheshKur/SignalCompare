@@ -2,10 +2,13 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+
+import jwt
 
 import server
 
@@ -28,13 +31,16 @@ class SignalAPIIntegrationTests(unittest.TestCase):
         server.DATABASE = self.original_database
         self.temporary_directory.cleanup()
 
-    def request_json(self, path, payload=None, method=None):
+    def request_json(self, path, payload=None, method=None, headers=None):
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        request_headers = dict(headers or {})
+        if data is not None:
+            request_headers["Content-Type"] = "application/json"
         request = Request(
             self.base_url + path,
             data=data,
             method=method or ("POST" if data is not None else "GET"),
-            headers={"Content-Type": "application/json"} if data is not None else {},
+            headers=request_headers,
         )
         with urlopen(request) as response:
             return response.status, json.loads(response.read().decode("utf-8"))
@@ -170,6 +176,62 @@ class SignalAPIIntegrationTests(unittest.TestCase):
                 "PUT",
             )
         self.assertEqual(error.exception.code, 409)
+
+    def test_authentication_and_role_guards(self):
+        auth_environment = {
+            "PCM_AUTH_ENABLED": "true",
+            "PCM_TENANT_ID": "tenant-1",
+            "PCM_API_CLIENT_ID": "api-1",
+            "PCM_SPA_CLIENT_ID": "spa-1",
+        }
+        with patch.dict("os.environ", auth_environment, clear=False):
+            with self.assertRaises(HTTPError) as missing_token:
+                self.request_json("/api/v1/projects")
+            self.assertEqual(missing_token.exception.code, 401)
+
+            with patch.object(
+                server,
+                "verify_bearer_token",
+                side_effect=jwt.PyJWKClientConnectionError("JWKS unavailable"),
+            ):
+                with self.assertRaises(HTTPError) as identity_provider_unavailable:
+                    self.request_json(
+                        "/api/v1/projects",
+                        headers={"Authorization": "Bearer valid"},
+                    )
+                self.assertEqual(identity_provider_unavailable.exception.code, 503)
+
+            with patch.object(server, "verify_bearer_token", return_value={"roles": ["Viewer"]}):
+                _, projects = self.request_json(
+                    "/api/v1/projects", headers={"Authorization": "Bearer valid"}
+                )
+                self.assertEqual(projects, [])
+                with self.assertRaises(HTTPError) as viewer_write:
+                    self.request_json(
+                        "/api/v1/signals/workflow-status",
+                        {"signal": "SIG-A", "status": "Reviewed"},
+                        headers={"Authorization": "Bearer valid"},
+                    )
+                self.assertEqual(viewer_write.exception.code, 403)
+                with self.assertRaises(HTTPError) as viewer_export:
+                    self.request_json(
+                        "/api/v1/signals/export",
+                        {"signalKeys": ["SIG-A"], "format": "json"},
+                        headers={"Authorization": "Bearer valid"},
+                    )
+                self.assertEqual(viewer_export.exception.code, 403)
+
+            with patch.object(server, "verify_bearer_token", return_value={"roles": ["Editor"]}):
+                _, result = self.request_json(
+                    "/api/v1/signals/workflow-status",
+                    {"signal": "SIG-A", "status": "Reviewed"},
+                    headers={"Authorization": "Bearer valid"},
+                )
+                self.assertEqual(result["status"], "Reviewed")
+
+    def test_health_is_public_and_does_not_expose_counts(self):
+        _, health = self.request_json("/api/v1/health")
+        self.assertEqual(health, {"status": "ok"})
 
 
 if __name__ == "__main__":
